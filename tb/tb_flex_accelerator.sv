@@ -285,9 +285,11 @@ module tb_flex_accelerator;
   // Sequence driver
   //---------------------------
   initial begin
-    int unsigned nrand = 0;
-    int unsigned seed  = 1;
+    int unsigned nrand;
+    int unsigned seed;
 
+    nrand = 0;
+    seed  = 1;
     if ($value$plusargs("random=%d", nrand)) ;
     if ($value$plusargs("seed=%d", seed)) ;
     void'($urandom(seed));

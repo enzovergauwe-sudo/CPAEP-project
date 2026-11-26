@@ -432,6 +432,16 @@ module flex_controller
         if ((M_size_i == 0) || (M_size_i % GroupRows != 0) || (K_size_i == 0))
           $error("%m: GeMV needs M a multiple of %0d and K > 0 (M=%0d K=%0d)",
                  GroupRows, M_size_i, K_size_i);
+        // Address map: A lines [0, GemvXBase), x lines [GemvXBase, GemvYBase),
+        // y lines [GemvYBase, BankDepth). A uses (M/64) * ceil(K/2) lines.
+        if ((int'(M_size_i) / GroupRows) * ((int'(K_size_i) + 1) / 2) > int'(GemvXBase))
+          $error("%m: GeMV A (M=%0d K=%0d) does not fit below the x lines at %0h",
+                 M_size_i, K_size_i, GemvXBase);
+        if ((int'(K_size_i) + ChunkK - 1) / ChunkK > int'(GemvYBase) - int'(GemvXBase))
+          $error("%m: GeMV x (K=%0d) does not fit below the y lines at %0h",
+                 K_size_i, GemvYBase);
+        if ((int'(M_size_i) + 31) / 32 > int'(BankDepth) - int'(GemvYBase))
+          $error("%m: GeMV y (M=%0d) does not fit in the banks", M_size_i);
       end else begin
         if ((M_size_i == 0) || (N_size_i == 0) || (M_size_i % ArrRows != 0) ||
             (N_size_i % ArrCols != 0) || (K_size_i == 0))

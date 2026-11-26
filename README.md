@@ -1,4 +1,79 @@
-# CPAEP Project Template
+# CPAEP 2026-2027 Project: Flex GeMM/GeMV Accelerator
+
+A 512-multiplier accelerator for the six GeMM and GeMV workloads of the
+CPAEP project, built on the course template (KU Leuven).
+
+## Running our design
+
+On an ESAT machine (Rocky Linux 8), from the repository root:
+
+```bash
+source ./questa_setup.sh
+make TEST_MODULE=tb_flex_accelerator questasim-run        # command line
+make TEST_MODULE=tb_flex_accelerator questasim-run-gui    # GUI + waveforms
+```
+
+The testbench runs, in one simulation and with a single reset:
+- the six project workloads (scored),
+- seven corner cases (odd K, single tile, drain stalls, 1 and 3 GeMV
+  groups, partial GeMV block, GeMM after GeMV).
+
+It checks every output against a golden model and prints a table with
+cycles, energy, bytes moved, MAC/byte and MAC/cycle per case, followed by
+the score, the area and the number of bank read/write conflicts.
+
+Random extra sizes can be added with plusargs (after one `make` run has
+compiled the `work` library):
+
+```bash
+vsim -c work.tb_flex_accelerator +random=40 +seed=7 -do "run -all; quit -f"
+```
+
+### Expected results
+
+| Case   | M    | K    | N  | Cycles | Theoretical floor |
+|--------|------|------|----|--------|-------------------|
+| GeMM 1 | 64   | 64   | 32 | 273    | 256 (compute)     |
+| GeMM 2 | 64   | 128  | 32 | 529    | 512 (compute)     |
+| GeMM 3 | 64   | 576  | 32 | 2321   | 2304 (compute)    |
+| GeMV 1 | 1536 | 576  | 1  | 6989   | 6965 (bandwidth)  |
+| GeMV 2 | 3072 | 1024 | 1  | 24767  | 24680 (bandwidth) |
+| GeMV 3 | 2816 | 2048 | 1  | 45319  | 45160 (bandwidth) |
+
+Score (mean cycles/MAC over the six cases): 0.0049499. Area: 2080 units.
+
+### Design in short
+
+- **PE array:** 16 x 16 `general_mac_pe` with `NumInputs = 2`
+  (256 PEs, 512 multipliers), output stationary.
+- **Memory:** 8 SRAM banks of 128 bits (1024 bits = 128 B per cycle in
+  total). Bank widths are fixed; only the role of each bank depends on the
+  mode.
+  - GeMM: banks 0-1 read A, banks 2-3 read B, banks 4-7 write C.
+  - GeMV: all 8 banks read A (the full 128 B per cycle), then x and y use
+    the same banks at a separate address range.
+- **Shadow registers (256 x 32 bit):** a finished GeMM tile is copied in one
+  cycle and written to banks 4-7 while the next tile computes.
+- **GeMV groups:** the array is split into 4 groups of 64 PEs that take
+  turns on one 128 B chunk of x, so x is read once per 256 rows.
+
+### Files
+
+| File | Content |
+|------|---------|
+| `rtl/flex/flex_pkg.sv` | Shared constants: bank geometry, array shape, address map |
+| `rtl/flex/flex_datapath.sv` | PE array, input router, x register, shadow registers, write mux |
+| `rtl/flex/flex_controller.sv` | FSM, loop counters, address generation, shadow drain engine |
+| `rtl/flex/flex_accelerator_top.sv` | Controller + datapath |
+| `tb/tb_flex_accelerator.sv` | Testbench: data packing, golden model, checks, report |
+| `flists/tb_flex_accelerator.flist` | File list for the simulation |
+
+The memory model (`rtl/common/single_port_memory.sv`) and the MAC PE
+(`rtl/gemm/general_mac_pe.sv`) are the unmodified course files.
+
+---
+
+# Course template (baseline 1-MAC design)
 - This project template is for the CPAEP class for the AY 2025-2026 in KU Leuven
 - This template serves as a base repository for running RTL simulations.
 - Preferrably, setup your work in a linux subsystem with Questasim tool.
