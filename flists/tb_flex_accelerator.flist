@@ -1,0 +1,10 @@
+rtl/common/metrics_pkg.sv
+rtl/flex/flex_pkg.sv
+
+rtl/gemm/general_mac_pe.sv
+rtl/flex/flex_controller.sv
+rtl/flex/flex_datapath.sv
+rtl/flex/flex_accelerator_top.sv
+
+rtl/common/single_port_memory.sv
+tb/tb_flex_accelerator.sv
