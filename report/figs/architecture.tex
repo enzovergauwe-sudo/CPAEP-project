@@ -1,0 +1,99 @@
+% Block diagram of the flex accelerator (Q1).
+% Colours cA, cB, cC, cX are defined in main.tex.
+\begin{tikzpicture}[
+    font=\footnotesize,
+    blk/.style={draw, rounded corners=2pt, align=center, inner sep=2pt, fill=gray!10},
+    bus/.style={-{Latex[length=1.8mm]}, very thick},
+    thinbus/.style={-{Latex[length=1mm]}, thin},
+    lbl/.style={font=\scriptsize, align=center, inner sep=1pt},
+  ]
+
+  % ---- Controller ------------------------------------------------------------
+  \node[blk, text width=15.4cm, minimum height=0.7cm, anchor=south west, font=\scriptsize] (ctrl) at (-0.4,6.75)
+    {\textbf{Controller}: FSM (Idle, GemmRun, GemmFlush, GemvX, GemvA, GemvY), loop counters, address generators
+     and shadow-drain engine; the PE control is delayed 1 cycle to match the SRAM read latency};
+  \draw[bus] (1.0,6.75) -- (1.0,5.6) node[pos=0.45, left, lbl] {addr, re, we\\(per bank)};
+  \draw[bus] (3.05,6.75) -- (3.05,5.6) node[pos=0.45, left, lbl] {valid, init,\\group, x idx};
+
+  % ---- SRAM banks (colour = role in GeMM) --------------------------------------
+  \foreach \bk/\fillc/\role in {0/cA/A,1/cA/A,2/cB/B,3/cB/B,4/cC/C,5/cC/C,6/cC/C,7/cC/C}
+    \node[draw, fill=\fillc, minimum width=2cm, minimum height=0.5cm, inner sep=0,
+          anchor=north west, font=\scriptsize] (bank\bk) at (0,{5.6-0.5*\bk}) {B\bk\ (\role)};
+  \node[lbl, rotate=90, anchor=south] at (-0.08,3.6) {\textbf{SRAM}: 8 banks $\times$ 128\,b};
+
+  % ---- Read bus: 8 x 128 b = 1024 b -------------------------------------------
+  \foreach \bk in {0,...,7} \draw[thick] (bank\bk.east) -- ++(0.3,0);
+  \draw[line width=1.5pt] (2.3,5.35) -- (2.3,1.75);
+  \draw[bus] (2.3,4.6) -- (2.8,4.6);
+  \draw[bus] (2.3,1.95) -- (2.85,1.95);
+  \node[lbl, rotate=90, anchor=north] at (2.36,3.2) {read 1024\,b};
+
+  % ---- Operand router with the x register inside ------------------------------
+  \node[blk, minimum width=1cm, minimum height=4cm, anchor=north west] (router) at (2.8,5.6) {};
+  \node[rotate=90, align=center] at (3.3,4.0) {\textbf{operand router}\\[-1pt]\scriptsize (mux per PE)};
+  \node[blk, fill=cX, minimum width=0.9cm, minimum height=0.6cm, anchor=south west, font=\scriptsize, inner sep=1pt]
+    (xreg) at (2.85,1.65) {x reg\\[-1pt]128\,B};
+  \draw[thinbus] (3.3,2.25) -- (3.3,2.55);
+
+  % ---- PE array: 16 x 16 PEs, GeMV groups of 4 PE rows --------------------------
+  \foreach \g/\shade in {0/gray!14,1/white,2/gray!14,3/white}
+    \fill[\shade] (4.75,{5.6-\g}) rectangle (8.85,{4.6-\g});
+  \foreach \i in {0,...,15} \foreach \j in {0,...,15}
+    \draw[fill=white] ({4.84+0.25*\j},{5.55-0.25*\i}) rectangle ++(0.17,-0.17);
+  \draw (4.75,1.6) rectangle (8.85,5.6);
+  \foreach \g/\rows in {0/0--3,1/4--7,2/8--11,3/12--15}
+    \node[lbl, anchor=west] at (8.9,{5.1-\g}) {G\g: rows \rows};
+  \node[lbl] at (6.5,1.2) {\textbf{16$\times$16 PEs}\\512 multipliers};
+
+  % row buses (one per PE row) and column buses (one per PE column)
+  \foreach \i in {0,...,15} \draw[thinbus] (3.8,{5.465-0.25*\i}) -- (4.83,{5.465-0.25*\i});
+  \node[lbl, fill=white, inner sep=1.5pt] at (4.3,3.6) {16 row\\buses\\$\times$\,2\,B};
+  \draw[thick] (3.55,5.6) -- (3.55,6.2) -- (8.7,6.2);
+  \foreach \j in {0,...,15} \draw[thinbus] ({4.925+0.25*\j},6.2) -- ({4.925+0.25*\j},5.56);
+  \node[lbl, anchor=south] at (6.8,6.22) {16 column buses $\times$ 2\,B};
+
+  % ---- Shadow registers and write path ------------------------------------------
+  \node[blk, fill=cC, minimum width=1.9cm, minimum height=0.6cm, anchor=north west, font=\scriptsize]
+    (shadow) at (8.0,0.95) {shadow regs\\[-1pt]256 $\times$ 32\,b};
+  \draw[bus] (8.6,1.6) -- (8.6,0.95);
+  \node[blk, minimum width=2cm, minimum height=0.6cm, anchor=north west] (wmux) at (0,1.05) {write mux};
+  \draw[bus] (wmux.north) -- (bank7.south);
+  \draw[bus] (8.0,0.5) -- (2.0,0.5) node[pos=0.5, below, lbl] {GeMM: one C row from the shadows, 64\,B};
+  \draw[bus, densely dashed] (4.95,1.6) -- (4.95,0.75) -- (2.0,0.75)
+    node[pos=0.6, above, lbl] {GeMV: y, 128\,B};
+
+  % ---- One PE ---------------------------------------------------------------------
+  \begin{scope}[shift={(11.2,4.3)}]
+    \draw[rounded corners=2pt, fill=gray!5] (0,0) rectangle (4.4,2.2);
+    \node[lbl, anchor=north west] at (0.05,2.17) {\textbf{One PE} (2 inputs)};
+    \node[circle, draw, fill=white, inner sep=0.3pt] (m0) at (1.3,1.5) {$\times$};
+    \node[circle, draw, fill=white, inner sep=0.3pt] (m1) at (1.3,0.9) {$\times$};
+    \node[circle, draw, fill=white, inner sep=0.3pt] (s0) at (2.1,1.2) {$+$};
+    \node[circle, draw, fill=white, inner sep=0.3pt] (s1) at (2.85,1.2) {$+$};
+    \node[draw, fill=white, inner sep=2pt, font=\scriptsize] (acc) at (3.75,1.2) {acc 32\,b};
+    \draw[thinbus] (0.75,1.5) node[left, lbl] {$a_0, b_0$} -- (m0);
+    \draw[thinbus] (0.75,0.9) node[left, lbl] {$a_1, b_1$} -- (m1);
+    \draw[thinbus] (m0) -- (s0);
+    \draw[thinbus] (m1) -- (s0);
+    \draw[thinbus] (s0) -- (s1);
+    \draw[thinbus] (s1) -- (acc);
+    \draw[thinbus] (acc.south) -- ++(0,-0.25) -| (s1.south);
+    \node[lbl, anchor=south] at (2.2,0.04) {area 2$\cdot$2 + 2$\cdot$1 + 1 = 7};
+  \end{scope}
+
+  % ---- Legend: bank roles and bandwidth per PE ------------------------------------
+  \node[draw, rounded corners=2pt, fill=gray!5, anchor=south west, font=\scriptsize, inner sep=3pt]
+    at (11.2,0.3) {%
+    \begin{tabular}{@{}l@{\hspace{0.6em}}l@{}}
+      \multicolumn{2}{@{}l}{\textbf{Bank roles} (bytes per cycle)}\\
+      GeMM & B0--1 $\to$ A: 32\\
+           & B2--3 $\to$ B: 32\\
+           & B4--7 $\leftarrow$ C: 64\\
+      GeMV & B0--7 $\to$ A or x: 128\\
+           & B0--7 $\leftarrow$ y: 128\\[2pt]
+      \multicolumn{2}{@{}l}{\textbf{Per PE and cycle}}\\
+      GeMM & 2\,B A + 2\,B B\\
+           & (each byte to 16 PEs)\\
+      GeMV & 2\,B own A + 2\,B x
+    \end{tabular}};
+\end{tikzpicture}

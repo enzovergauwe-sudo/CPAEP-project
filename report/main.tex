@@ -1,189 +1,367 @@
 \documentclass[a4paper,11pt]{article}
 
 \usepackage[margin=2.5cm]{geometry}
-\usepackage{hyperref}
 \usepackage{enumitem}
 \usepackage{amsmath,amssymb}
 \usepackage{graphicx}
 \usepackage{xcolor}
 \usepackage[colorinlistoftodos,textsize=footnotesize]{todonotes}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{listings}
+\usepackage[font=small,skip=4pt]{caption}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.16}
+\usepackage{hyperref}
 
-% Custom inline TODO command with a nice color
+% Custom inline TODO command (from the course template)
 \let\oldtodo\todo
 \renewcommand{\todo}[1]{%
   \oldtodo[color=blue!20,inline]{#1}%
 }
+% Short placeholder for things we still have to fill in
+\newcommand{\tbd}[1]{\textcolor{red}{[#1]}}
+
+% Compact bullet lists (the assignment asks for bullet points)
+\setlist[itemize]{topsep=2pt, itemsep=1pt, parsep=0pt, leftmargin=1.2em}
+
+% Bank-role colours, shared by the figures
+\colorlet{cA}{blue!20}
+\colorlet{cB}{green!25}
+\colorlet{cC}{orange!30}
+\colorlet{cX}{yellow!40}
+
+% Loop nests in the style of lecture 3: for = temporal, parfor = spatial
+\lstdefinestyle{loops}{
+  basicstyle=\ttfamily\scriptsize, columns=fullflexible, keepspaces=true,
+  morekeywords={for}, keywordstyle=\bfseries,
+  emph={parfor}, emphstyle={\color{red!70!black}\bfseries},
+  morecomment=[l]{//}, commentstyle={\color{gray}},
+  aboveskip=2pt, belowskip=0pt}
 
 \newcommand{\coursecode}{CPAEP}
-\newcommand{\projecttitle}{Project Report: GeMM Accelerator Design}
-\newcommand{\academicyear}{2025--2026}
+\newcommand{\projecttitle}{Project Report: GeMM/GeMV Accelerator Design}
+\newcommand{\academicyear}{2026--2027}
 
 \title{\projecttitle}
 \author{\coursecode{}}
 \date{Academic year \academicyear{}\\[0.5em]
-      \textbf{Deadline: Sunday December 7th 19:00}}
+      \textbf{Deadline: November 29, 2026 (Sunday), at 23:59}}
 
 \begin{document}
 \maketitle
 
-\noindent\textbf{Student name(s):} \todo{Your name(s)}
+\noindent\textbf{Student name(s):} Enzo Vergauwe
 
-\noindent\textbf{Student ID(s):} \todo{Your ID(s)}
+\noindent\textbf{Student ID(s):} \tbd{IDs}
 
-\noindent\textbf{Group partner (if applicable):} \todo{Name of your partner}
+\noindent\textbf{Group partner (if applicable):} \tbd{partner name}
 
-\vspace{1em}
-
-\noindent
-This report can be used to answer the questions in the assignment section. Use at most 8 pages (11\,pt, single-spaced).
-
-\todo{Before writing: follow the setup and design workflow in the assignment. 
-Make sure all TODOs are covered before submission.}
+\vspace{0.6em}
+\noindent\textbf{Design in short.}
+A 16$\times$16 array of 2-input PEs (512 multipliers, output stationary) is fed by eight 128-bit SRAM banks whose role changes per mode:
+in GeMM two banks read A, two read B and four write C; in GeMV all eight banks stream A.
+Measured score: \textbf{0.004950 cycles/MAC}, 1.0\% above the theoretical bound and 202$\times$ better than the 1-MAC baseline.
+Area: \textbf{2080} units.
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-\section{Q1 -- Architecture drawing and description}
+\section*{Q1 -- Architecture drawing and description}
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-
-\subsection{Block diagram and array organization}
-
-\todo{Add a clear block diagram with MAC array, controller, bus(es) and memories. 
-Clearly show the shape and organization of your GeMM array(s).}
 
 \begin{figure}[h]
-    \centering
-    % \includegraphics[width=0.8\textwidth]{figs/architecture.pdf}
-    \todo{Include your architecture figure here.}
-    \caption{High-level block diagram of the GeMM accelerator.}
-    \label{fig:architecture}
+  \centering
+  \resizebox{\linewidth}{!}{\input{figs/architecture}}
+  \caption{Block diagram. Each PE row shares a 2\,B row bus and each PE column a 2\,B column bus.
+    In GeMM the rows carry A and the columns carry B, so every byte feeds 16 PEs.
+    In GeMV the router gives each PE of the active group (4 PE rows = 64 PEs) its own 2\,B of A,
+    and the x register broadcasts the matching pair of x values. Bank colours show the GeMM roles.}
+  \label{fig:architecture}
 \end{figure}
 
-\subsection{Architecture trade-offs and complexity}
+\begin{itemize}
+  \item \textbf{MAC array:} 16$\times$16 PEs, each a \texttt{general\_mac\_pe} with \texttt{NumInputs}\,=\,2
+    (2 int8 multipliers, adder tree, 32-bit accumulator) $\Rightarrow$ 512 multipliers, output stationary.
+  \item \textbf{Memory:} 8 single-port SRAM banks of 128\,b, so 1024\,b = 128\,B per cycle in total.
+    The widths never change; only the role of each bank depends on the mode (legend of Fig.~\ref{fig:architecture}).
+  \item \textbf{Interconnect:} in GeMM, 16 row buses (A) and 16 column buses (B) of 2\,B each feed all 512 multipliers
+    with only 64\,B/cycle. In GeMV a mux per PE selects 2 own bytes of A; the x pair comes from a 128\,B x register.
+  \item \textbf{Shadow registers} (256$\times$32\,b): a finished tile is copied in one cycle and written to banks 4--7
+    (16 values = 64\,B per cycle) while the next tile already computes.
+  \item \textbf{Controller:} one FSM with loop counters, address generators and a shadow-drain engine.
+    The PE control signals travel one cycle behind the addresses, in step with the SRAM read latency.
+  \item \textbf{Area:} 256 PEs $\times$ 7 = 1792, shadow registers 256, x register 32 $\Rightarrow$ \textbf{2080 units}
+    (a plain array of 512 one-input MACs costs 2048). The $\approx$300 controller flip-flops ($\approx$10 units) are not
+    counted, as in the baseline.
+\end{itemize}
 
-\todo{Briefly discuss the key trade-offs that guided your architecture choice. 
-Comment qualitatively on area and complexity impact (interconnect, control logic, routing, etc.).}
-
-%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-\section{Q2 -- Data flow, data layout and address generation}
-%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-
-\subsection{Dataflow for the three workloads}
-
-\todo{Explain how data (A, B, C) flows through your architecture for each of the three workloads. 
-Additionally, illustrate the with nested parallel/sequential for-loops.}
-
-\subsection{Data layout of A, B and C in memory}
-
-\todo{Describe how A, B and C are stored in memory (layout, banking) and how this fits the provided memories.}
-
-\subsection{Loop structure and mapping to addresses}
-
-\todo{Write pseudo-code for your loop nest, indicating which loops are parallel vs sequential 
-and how they map to array dimensions and time.}
-
-\subsection{Address generation units and rationale}
-
-\todo{For at least one important memory interface (e.g. reading A or B), 
-show how loop indices become addresses. 
-Argue why this layout and loop structure are a good match for your array and dataflow.}
-
-%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-\section{Q3 -- Utilization, bandwidth and performance}
-%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-
-\subsection{Latency and MAC utilization}
-
-\todo{Report the latency (cycle count) and spatial MAC utilization for each workload. 
-Briefly explain when and why PEs are idle. 
-Indicate how you measured these numbers (testbenches, scripts, counters).}
-
-\subsection{Memory bandwidth usage}
-
-\todo{Quantify memory bandwidth at steady state: 
-how many data words enter and leave the accelerator per cycle, 
-with word size and which ports/buses you count. A small table is fine.}
-
-\subsection{Critical path and possible improvements}
-
-\todo{Identify the most likely critical path in your datapath (MAC, interconnect, control, ...). 
-Explain qualitatively why it is critical.}
-
-\todo{If you needed to shorten this critical path, state which design changes you would make 
-(extra pipeline stages, topology changes, retiming, ...). 
-Briefly discuss the cost of these changes in terms of area, latency and control complexity.}
+\subsection*{Trade-offs, strengths and weaknesses}
+\begin{itemize}
+  \item \textbf{Bandwidth, not MACs, sets the score.} GeMV uses every A byte once (AI $\approx$ 1 MAC/B), so no design can
+    exceed 128 MAC/cycle there, and the three GeMV cases are 80\% of the averaged score.
+    We therefore give A all 128\,B/cycle in GeMV. With fixed bank roles (e.g.\ 32\,B for A) GeMV would be 4$\times$ slower
+    and the score 3.4$\times$ worse.
+  \item \textbf{2-input PEs (16$\times$16$\times$2) instead of 1-input PEs (16$\times$32).} Both need at most 64\,B/cycle of
+    GeMM input, which leaves 64\,B/cycle to write C. Half the accumulators means half the shadow registers:
+    2080 instead of 2592 area units, and a last write-back of 16 instead of 32 cycles.
+  \item \textbf{Shadow registers (+256 area).} Without them every tile would stall $\approx$8 cycles to write its 1\,KB of
+    results (GeMM\,1 $\approx$20\% slower).
+  \item \textbf{GeMV groups instead of a 2\,KB x buffer.} Four groups of 64 PEs take turns on the same 128\,B chunk of x and
+    keep their partial sums in their accumulators. x is re-read once per 256 rows (+0.35\% cycles) instead of
+    spending 512 extra area units.
+  \item \textbf{Strengths:} GeMV runs on the bandwidth roof (every cycle moves a full 128\,B line),
+    GeMM reaches 94--99\% MAC utilisation, and every SRAM word that is read is fully used.
+  \item \textbf{Weaknesses:} 75\% of the multipliers are idle in GeMV (inherent, see Q3); the operand muxes and the large
+    broadcast fan-out cost wiring; the GeMV controller (4 nested loops, half-full last x chunk) is the most complex block;
+    sizes must be multiples of 16 (GeMM M, N) or 64 (GeMV M), which holds for all six workloads.
+  \item \textbf{Critical path (qualitative):} SRAM output $\to$ operand mux $\to$ broadcast wire $\to$ multiplier $\to$
+    2 adders $\to$ accumulator. A pipeline register after the multipliers would shorten it at the cost of +1 cycle per
+    case and 512 extra 16-bit registers (256 area units).
+\end{itemize}
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-\section{Q4 -- Roofline model of your accelerator}
+\section*{Q2 -- Data flow, data layout and address generation}
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
-\subsection{Roofline construction}
+\noindent
+\begin{minipage}[t]{0.49\linewidth}
+\textbf{GeMM} ($C = A\,B$, here $M = 64$, $N = 32$)
+\begin{lstlisting}[style=loops]
+for (nt = 0 to N/16-1)      // T: column panel
+ for (mt = 0 to M/16-1)     // T: row panel
+  for (kp = 0 to K/2-1)     // T: one cycle
+   parfor (i = 0 to 15)     // S: PE row
+    parfor (j = 0 to 15)    // S: PE column
+     parfor (d = 0 to 1)    // S: PE input
+      C[16mt+i][16nt+j] +=
+        A[16mt+i][2kp+d] * B[2kp+d][16nt+j]
+\end{lstlisting}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.49\linewidth}
+\textbf{GeMV} ($y = A\,x$)
+\begin{lstlisting}[style=loops]
+for (blk = 0 to M/256-1)    // T: block of 256 rows
+ for (kc = 0 to K/128-1)    // T: x chunk -> x reg
+  for (g = 0 to 3)          // T: PE group
+   for (kp = 0 to 63)       // T: one cycle
+    parfor (r = 0 to 63)    // S: PE of group g
+     parfor (d = 0 to 1)    // S: PE input
+      y[256blk+64g+r] +=
+        A[256blk+64g+r][128kc+2kp+d]
+          * x[128kc+2kp+d]
+\end{lstlisting}
+\end{minipage}
 
-\todo{Draw the roofline of your accelerator, indicating the compute roof (max throughput) 
-and memory roof (bandwidth limit). 
-Briefly state how you obtained these numbers.}
+\vspace{0.4em}
+\begin{itemize}
+  \item \textbf{Unrolling.} \textcolor{red!70!black}{\textbf{parfor}} loops are spatial (unrolled in hardware),
+    \textbf{for} loops are temporal. GeMM unrolls $M{\times}N{\times}K$ = 16$\times$16$\times$2 in space, like a small
+    tensor core: C stays in the PEs during the $k_p$ loop (output stationary), each A byte is reused by the 16 PEs of a
+    row and each B byte by the 16 PEs of a column. GeMV has no $N$ dimension, so the array is re-mapped to
+    $M{\times}K$ = 64$\times$2: x is stationary in the x register for 4 groups, and y stays in the accumulators across
+    x chunks. The last x chunk is half full when $K = 576$ ($k_p$ = 0..31).
+  \item \textbf{GeMM data movement.} Every cycle banks 0--1 deliver one 32\,B A line (16 rows $\times$ 2 $k$) to the row
+    buses and banks 2--3 one 32\,B B line (2 $k$ $\times$ 16 columns) to the column buses. After $K/2$ cycles the 256
+    results move to the shadow registers and the next tile starts at once; the drain engine writes one C row (64\,B) per
+    cycle to banks 4--7.
+  \item \textbf{GeMV data movement.} For each block and x chunk, one cycle loads 128 x values into the x register; then
+    every cycle all 8 banks deliver one 128\,B A line (64 rows $\times$ 2 $k$) to the 64 PEs of group $g$. After the last
+    chunk the 256 y values go straight from the accumulators to the banks, 32 per cycle (8 cycles).
+\end{itemize}
 
-\subsection{Arithmetic intensity and operating points}
+\begin{table}[h]
+  \centering\footnotesize
+  \begin{tabular}{@{}lll@{}}
+    \toprule
+    Case & Spatial mapping & Temporal schedule (cycles)\\
+    \midrule
+    GeMM 1 & \multirow{3}{*}{16\,$m$ $\times$ 16\,$n$ $\times$ 2\,$k$ (512 multipliers)} & 8 tiles $\times$ 32 + 2 pipeline + 16 last write-back\\
+    GeMM 2 & & 8 tiles $\times$ 64 + 2 + 16\\
+    GeMM 3 & & 8 tiles $\times$ 288 + 2 + 16\\
+    \midrule
+    GeMV 1 & \multirow{3}{*}{64\,$m$ $\times$ 2\,$k$ (128 multipliers)} & 6 blocks $\times$ (4 groups $\times$ 288 A + 5 x + 8 y lines)\\
+    GeMV 2 & & 12 blocks $\times$ (4 $\times$ 512 + 8 + 8)\\
+    GeMV 3 & & 11 blocks $\times$ (4 $\times$ 1024 + 16 + 8)\\
+    \bottomrule
+  \end{tabular}
+  \caption{Mapping and schedule per workload. In GeMV every cycle moves one full 128\,B line.}
+  \label{tab:schedule}
+\end{table}
 
-\todo{Compute the arithmetic intensity and mark the operating point 
-of each workload on the roofline. 
-Indicate for each workload whether it is compute-bound or memory-bound.}
+\begin{figure}[h]
+  \centering
+  \input{figs/layout}
+  \caption{Memory layout. A line is the same address in all 8 banks (128\,B) and holds exactly the operands of one cycle.
+    $K_P = \lceil K/2 \rceil$; an odd $K$ is padded with zeros.}
+  \label{fig:layout}
+\end{figure}
 
-\subsection{Comparison with measured latency}
-
-\todo{Compare the roofline expectations with the measured latencies from your simulations. 
-Comment on any important mismatches and possible reasons.}
+\begin{itemize}
+  \item \textbf{Stored in the order it is consumed.} Each line holds exactly one cycle's operands, so every bank access is
+    one aligned 128-bit word that is fully used: no split accesses and no wasted bits. The testbench writes A, B and x in
+    this layout, as a DMA would before the accelerator starts.
+  \item \textbf{Address generators are counters.} GeMM: A line $m_tK_P{+}k_p$ (+1 per cycle, restart per column panel),
+    B line $n_tK_P{+}k_p$, C line $m\cdot N/16{+}n_t$ (+$N/16$ per drained row).
+    GeMV: A line +1 per cycle (one sequential stream), x line \texttt{0xF000}$+k_c$, y line \texttt{0xF100} + a running
+    line counter.
+  \item \textbf{Why it fits the array.} In GeMM, A, B and C live in different banks, so the reads and the background
+    write-back never collide on a single-port bank. In GeMV the whole 1024-bit line serves one stream at a time, so all
+    bandwidth goes to A. Keeping $k$ innermost keeps the 32-bit partial sums inside the PEs (each output is written
+    once), and putting the x-chunk loop outside the group loop lets 128\,B of registers replace a 2\,KB x buffer.
+\end{itemize}
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-\section{Q5 -- Up-/down-scaling scenarios}
+\section*{Q3 -- Utilization, bandwidth and performance}
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
-\subsection{Scaling up to 256 PEs}
+\begin{table}[h]
+  \centering\footnotesize
+  \setlength{\tabcolsep}{4pt}
+  \begin{tabular}{@{}lrrrrrrr@{}}
+    \toprule
+    Case & Measured$^{*}$ & Roofline & Diff. & AI [MAC/B] & MAC util. & BW util. & Energy/MAC\\
+    \midrule
+    GeMM 1 &   273 &   256 C & +6.6\% & 5.33 & 93.8\% &  70\% &  6.53\\
+    GeMM 2 &   529 &   512 C & +3.3\% & 6.40 & 96.8\% &  60\% &  6.01\\
+    GeMM 3 &  2321 &  2304 C & +0.7\% & 7.58 & 99.3\% &  52\% &  5.61\\
+    GeMV 1 &  6989 &  6990 M & 0.0\%  & 0.99 & 24.7\% & 100\% & 19.7\\
+    GeMV 2 & 24767 & 24768 M & 0.0\%  & 0.99 & 24.8\% & 100\% & 19.7\\
+    GeMV 3 & 45319 & 45320 M & 0.0\%  & 0.99 & 24.9\% & 100\% & 19.6\\
+    \midrule
+    \multicolumn{8}{@{}l}{Score \textbf{0.004950} cycles/MAC (theoretical bound 0.004901, +1.0\%); area 2080.}\\
+    \bottomrule
+  \end{tabular}
+  \caption{Measured results (Questasim, \texttt{tb\_flex\_accelerator}) against the roofline prediction
+    max(MACs/512, bytes moved/128) in cycles (C = compute-bound, M = memory-bound).
+    MAC util.\ = MAC/cycle $\div$ 512; BW util.\ = bytes moved per cycle $\div$ 128\,B. AI and BW use the bytes our
+    dataflow actually moves (full 128-bit words, including re-reads). The theoretical bound assumes minimum traffic:
+    A and B/x read once, C/y written once. $^{*}$The provided cycle counter does not count the final (done) cycle.}
+  \label{tab:results}
+\end{table}
 
-\todo{Explain how you would scale the design to 256 PEs. 
-Describe how you would adapt the topology and memory system. 
-Discuss the main impact on bandwidth, utilization and implementation complexity. 
-Indicate how your roofline plot changes.}
+\begin{figure}[h]
+  \centering
+  \begin{minipage}[c]{0.6\linewidth}
+    \input{figs/roofline}
+  \end{minipage}\hfill
+  \begin{minipage}[c]{0.37\linewidth}\footnotesize
+    \begin{itemize}
+      \item Compute roof: 512 MAC/cycle. Memory roof: 128\,B/cycle $\times$ AI. Ridge at 4 MAC/B
+        (8 ops/B, with 2 ops per MAC).
+      \item AI = MACs / bytes moved between the SRAM banks and the accelerator.
+      \item GeMM (AI 5.3--7.6) is right of the ridge: compute-bound. GeMV (AI 0.99) is far left: memory-bound.
+    \end{itemize}
+  \end{minipage}
+  \caption{Roofline of the accelerator with the measured operating points.}
+  \label{fig:roofline}
+\end{figure}
 
-\subsection{Scaling under reduced bandwidth}
-
-\todo{Explain how you would change the design if memory bandwidth were reduced 
-to half and to one-quarter of the current bandwidth. 
-Describe how you would adapt topology and memory system, and discuss the impact 
-on throughput, utilization and implementation complexity. 
-Indicate how your roofline plot changes in these cases.}
+\begin{itemize}
+  \item \textbf{GeMM 1--3: 93.8 / 96.8 / 99.3\% MAC utilisation, compute-bound.} The steady state reads 64\,B/cycle
+    (A + B) and writes 64\,B/cycle during 16 of every $K/2$ cycles. The only loss is a fixed overhead (Table~\ref{tab:schedule}): 2 cycles of
+    pipeline (SRAM read, shadow capture) and the 16-cycle write-back of the last tile, which has no computation left to hide
+    behind. It weighs most in GeMM\,1 (256 compute cycles).
+    \emph{Improvement:} write the last tile through all 8 banks, since the inputs are done (8 instead of 16 cycles,
+    GeMM\,1 $-$3\%), or overlap it with the next workload.
+  \item \textbf{GeMV 1--3: 24.7--24.9\% MAC utilisation, memory-bound, but 100\% bandwidth utilisation:} every cycle
+    moves a full 128\,B line (Table~\ref{tab:schedule}). Each A byte is used once, so 128 MAC/cycle is the maximum for any
+    design with 128\,B/cycle; more MACs would not help, as more parallelism only pays off if the AI improves (lecture 3).
+    \emph{Improvement:} raise the AI or the bandwidth. Batching several tokens turns GeMV into GeMM and reuses A;
+    4-bit weights double the MACs per byte. A 2\,KB x buffer would only remove the x re-reads ($-$0.35\%, +512 area).
+  \item \textbf{Roofline vs.\ simulation (Table~\ref{tab:results}).} GeMV matches the roofline to the cycle: every cycle
+    moves a full line and nothing else costs time (the 1-cycle difference is the counter, see Table~\ref{tab:results}).
+    GeMM is 0.7--6.6\% slower than predicted, because the roofline assumes that data transfer and computation always
+    overlap; they do not at the start (pipeline fill) and at the end (last write-back).
+  \item \textbf{Roofline vs.\ theoretical bound.} Our dataflow moves a few more bytes than the minimum. GeMV re-reads x
+    once per 256-row block (3.8\,KB of x traffic instead of 0.6\,KB in GeMV\,1, +0.35\% cycles). GeMM re-reads A per
+    column panel and B per row panel (AI 5.3--7.6 instead of 9.1--18.6); this costs no time as long as the AI stays
+    right of the ridge.
+  \item \textbf{Energy (Table~\ref{tab:results}).} In GeMV 82\% of the energy is the unavoidable SRAM read of each A
+    byte (16 of the 19.7 units/MAC); in GeMM only 38--46\% is SRAM, thanks to the 16$\times$ broadcast reuse of A and B.
+  \item \textbf{Scaling (first-order, same dataflow).} With 256 multipliers GeMM takes 2$\times$ longer and GeMV is
+    unchanged: score +20\%. With half the bandwidth GeMV takes 2$\times$ longer and GeMM becomes memory-bound: score
+    1.84$\times$ worse; with a quarter: 3.7$\times$. For these workloads bandwidth matters far more than compute.
+\end{itemize}
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-\section{Q6 -- Test coverage and verification quality}
+\section*{Q4 -- Verification and coverage}
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
-\subsection{Executed tests}
+\begin{sloppypar}
+\begin{itemize}
+  \item \textbf{Unit tests (provided), all passing:} PE (also with \texttt{NumInputs}\,=\,2), memory and counter.
+  \item \textbf{Top-level test} \texttt{tb\_flex\_accelerator}: 8 real \texttt{single\_port\_memory} banks, random int8
+    data packed into our layout, every output word checked against a golden model. Outputs are pre-filled with
+    \texttt{0xDEADBEEF} to catch missing writes. All cases run in one simulation with a single reset.
+  \item \textbf{Cases:} the 6 workloads plus 7 corner cases: odd $K$ (3$\times$2 tiles), a single tile with $K{=}1$,
+    small $K$ (write-back interlock stalls), a one-group GeMV block, a partial block with odd $K$ and two x chunks,
+    a three-group block, and GeMM directly after GeMV.
+  \item \textbf{Random regression:} \texttt{+random=40} with 4 seeds adds 160 random sizes
+    (GeMM up to 80$\times$100$\times$64, GeMV up to 640$\times$300): all pass.
+  \item \textbf{Checks in the design:} assertions for unsupported sizes, address-map overflow, write-back overrun and a
+    bank that reads and writes in the same cycle; a testbench monitor counts bank conflicts (0 in every run).
+\end{itemize}
+\end{sloppypar}
 
-\todo{List the unit tests and top-level tests you ran (including any you added) 
-and what each roughly checks.}
+\begin{table}[h]
+  \centering\footnotesize
+  \setlength{\tabcolsep}{4pt}
+  \begin{tabular}{@{}llccccccc@{}}
+    \toprule
+    Run & Tests & Statement & Branch & Condition & Expression & FSM state & FSM trans. & Toggle\\
+    \midrule
+    1 & 6 workloads        & 99.98\% & 99.88\% & 93.33\% & 99.84\% & 85.71\% & 60.00\% & 99.25\%\\
+    2 & + 7 corner cases   & 100\%   & 100\%   & 100\%   & 100\%   & 100\%   & 73.33\% & 99.42\%\\
+    3 & + 160 random sizes & 100\%   & 100\%   & 100\%   & 100\%   & 100\%   & 73.33\% & 99.47\%\\
+    \bottomrule
+  \end{tabular}
+  \caption{Code coverage of the accelerator (DUT only, Questasim) as tests were added.
+    Reproduce with \texttt{scripts/coverage.sh}.}
+  \label{tab:coverage}
+\end{table}
 
-\subsection{Coverage results}
-
-\todo{Summarize the coverage information you obtained (quantitative and/or qualitative). 
-Note which parts of the design are well covered and which are poorly covered.}
-
-\subsection{Remaining gaps and future tests}
-
-\todo{Point out expected coverage gaps and propose extra tests 
-that would improve your confidence in the design.}
+\begin{itemize}
+  \item \textbf{What the extra tests closed.} The corner cases reach the GemvWait state and the write-back stall, so all
+    metrics except FSM transitions and toggles reach 100\%. The random sizes only add toggles.
+  \item \textbf{Coverage found redundant logic.} A first run left \texttt{valid}\,=\,0 with \texttt{last\_k}\,=\,1
+    uncovered, which can never occur (\texttt{last\_k} is only set with \texttt{valid}). We replaced
+    \texttt{valid \&\& last\_k} by \texttt{last\_k}: identical results, conditions and expressions now 100\%.
+  \item \textbf{Remaining gaps (all in the controller, see Fig.~\ref{fig:coverage} in the appendix) and tests that
+    would close them:}
+    \begin{itemize}
+      \item \emph{FSM transitions (4 of 15 missing):} ``any state $\to$ Idle'' through the asynchronous reset in the
+        middle of a run; we reset only once. Test: reset during a GeMM and during a GeMV, then run a case and check it.
+      \item \emph{Toggles:} the datapath reaches 100\%; all 534 missing bins are high bits of the 16-bit counters and size
+        registers (e.g.\ $N/16 \leq 4$ uses 2 of 16 bits). Test: the largest sizes the address map allows; or size the
+        counters to the supported range, which also saves area.
+    \end{itemize}
+\end{itemize}
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-\section{Q7 -- Disclosure of Using GenAI}
+\section*{Q5 -- Disclosure of Using GenAI}
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
-\todo{Please find the use of GenAI form in Toledo. Read through the terms and agreement and please fill in all the details about using GenAI. Include a separate PDF within the \texttt{.zip } of your submission.}
+\todo{Fill in the GenAI form from Toledo and add it to the submission as
+\texttt{cpaep\_2627\_genai\_form\_lastname1\_lastname2.pdf}. Summarise here where GenAI was used
+(e.g.\ design-space exploration, RTL and testbench drafting and review, report drafting) and how the results were checked.}
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-% Optional: Appendix for extra material
+% Appendix (template: optional extra figures/tables), starts on a new page
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-
+\clearpage
 \appendix
 
-\section{Additional figures or tables (optional)}
+\section{Additional figures}
 
-\todo{Only if needed: extra figures/tables that support your answers but did not fit in the main text.}
+\begin{figure}[!h]
+  \centering
+  \includegraphics[width=\linewidth]{figs/coverage.png}
+  \caption{Questasim HTML coverage report of the accelerator (\texttt{i\_dut}) after all tests (stage 3,
+    \texttt{cov/html/index.html}). Top: the datapath reaches 100\% on every metric; the remaining gaps are in the
+    controller (FSM transitions: reset arcs; toggles: unused high counter bits). Bottom right: totals as in
+    Table~\ref{tab:coverage}.}
+  \label{fig:coverage}
+\end{figure}
 
 \end{document}

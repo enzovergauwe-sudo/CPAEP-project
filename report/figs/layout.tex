@@ -1,0 +1,45 @@
+% Memory layout (Q2): one line = the same address in all 8 banks (8 x 16 B).
+% Colours cA, cB, cC, cX are defined in main.tex.
+\begin{tikzpicture}[font=\scriptsize]
+  \def\xo{2.4}   % x of bank 0
+  \def\w{1.6}    % width of one bank (16 B)
+
+  % bank header
+  \node[anchor=west] at (0,0.22) {bank (16\,B each)};
+  \foreach \bk in {0,...,7} \node[font=\scriptsize\bfseries] at ({\xo+\w*(\bk+0.5)},0.22) {B\bk};
+
+  % ---- GeMM: A, B and C use different banks ----------------------------------------
+  \node[anchor=west, align=left] at (0,-0.4) {\textbf{GeMM}\\(one cycle)};
+  \draw[fill=cA] (\xo,0) rectangle ++({2*\w},-0.8);
+  \node[align=center] at ({\xo+\w},-0.4) {$A[16m_t{+}i][2k_p{+}d]$\\lane $2i{+}d \to$ row $i$};
+  \draw[fill=cB] ({\xo+2*\w},0) rectangle ++({2*\w},-0.8);
+  \node[align=center] at ({\xo+3*\w},-0.4) {$B[2k_p{+}d][16n_t{+}j]$\\lane $2j{+}d \to$ column $j$};
+  \draw[fill=cC] ({\xo+4*\w},0) rectangle ++({4*\w},-0.8);
+  \node[align=center] at ({\xo+6*\w},-0.4) {$C[m][16n_t{+}w]$, $w = 0..15$ (int32)\\$\leftarrow$ one shadow row (= one C row of the tile)};
+  \node[text=black!65] at ({\xo+\w},-0.97) {line $m_t K_P + k_p$};
+  \node[text=black!65] at ({\xo+3*\w},-0.97) {line $n_t K_P + k_p$};
+  \node[text=black!65] at ({\xo+6*\w},-0.97) {line $m \cdot N/16 + n_t$};
+
+  % ---- GeMV: one stream at a time over all 8 banks ---------------------------------
+  \node[anchor=west] at (0,-1.525) {\textbf{GeMV}: A};
+  \draw[fill=cA] (\xo,-1.25) rectangle ++({8*\w},-0.55);
+  \node at ({\xo+4*\w},-1.525) {$A[256\,\mathit{blk}{+}64g{+}r][128k_c{+}2k_p{+}d]$,\quad lane $2r{+}d \to$ PE $r$ ($r = 0..63$) of the active group $g$};
+  \node[text=black!65] at ({\xo+4*\w},-1.97) {line $+1$ every cycle: A is stored in exactly the order it is read ($\mathit{blk}, k_c, g, k_p$)};
+
+  \node[anchor=west] at (0,-2.475) {\textbf{GeMV}: x};
+  \draw[fill=cX] (\xo,-2.2) rectangle ++({8*\w},-0.55);
+  \node at ({\xo+4*\w},-2.475) {$x[128k_c{+}l]$, $l = 0..127$\quad $\to$ x register (one line per chunk)};
+  \node[text=black!65] at ({\xo+4*\w},-2.92) {line \texttt{0xF000} $+\,k_c$};
+
+  \node[anchor=west] at (0,-3.425) {\textbf{GeMV}: y};
+  \draw[fill=cC] (\xo,-3.15) rectangle ++({8*\w},-0.55);
+  \node at ({\xo+4*\w},-3.425) {$y[256\,\mathit{blk}{+}32q{+}w]$, $w = 0..31$ (int32)\quad $\leftarrow$ accumulators of PE rows $2q$ and $2q{+}1$};
+  \node[text=black!65] at ({\xo+4*\w},-3.87) {line \texttt{0xF100} $+\,8\,\mathit{blk} + q$};
+
+  % bank boundaries (ticks) on the lines that span all banks
+  \foreach \top in {-1.25,-2.2,-3.15}
+    \foreach \bk in {1,...,7} {
+      \draw ({\xo+\w*\bk},\top) -- ++(0,-0.08);
+      \draw ({\xo+\w*\bk},{\top-0.55}) -- ++(0,0.08);
+    }
+\end{tikzpicture}
