@@ -1,0 +1,189 @@
+\documentclass[a4paper,11pt]{article}
+
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{hyperref}
+\usepackage{enumitem}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage[colorinlistoftodos,textsize=footnotesize]{todonotes}
+
+% Custom inline TODO command with a nice color
+\let\oldtodo\todo
+\renewcommand{\todo}[1]{%
+  \oldtodo[color=blue!20,inline]{#1}%
+}
+
+\newcommand{\coursecode}{CPAEP}
+\newcommand{\projecttitle}{Project Report: GeMM Accelerator Design}
+\newcommand{\academicyear}{2025--2026}
+
+\title{\projecttitle}
+\author{\coursecode{}}
+\date{Academic year \academicyear{}\\[0.5em]
+      \textbf{Deadline: Sunday December 7th 19:00}}
+
+\begin{document}
+\maketitle
+
+\noindent\textbf{Student name(s):} \todo{Your name(s)}
+
+\noindent\textbf{Student ID(s):} \todo{Your ID(s)}
+
+\noindent\textbf{Group partner (if applicable):} \todo{Name of your partner}
+
+\vspace{1em}
+
+\noindent
+This report can be used to answer the questions in the assignment section. Use at most 8 pages (11\,pt, single-spaced).
+
+\todo{Before writing: follow the setup and design workflow in the assignment. 
+Make sure all TODOs are covered before submission.}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Q1 -- Architecture drawing and description}
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\subsection{Block diagram and array organization}
+
+\todo{Add a clear block diagram with MAC array, controller, bus(es) and memories. 
+Clearly show the shape and organization of your GeMM array(s).}
+
+\begin{figure}[h]
+    \centering
+    % \includegraphics[width=0.8\textwidth]{figs/architecture.pdf}
+    \todo{Include your architecture figure here.}
+    \caption{High-level block diagram of the GeMM accelerator.}
+    \label{fig:architecture}
+\end{figure}
+
+\subsection{Architecture trade-offs and complexity}
+
+\todo{Briefly discuss the key trade-offs that guided your architecture choice. 
+Comment qualitatively on area and complexity impact (interconnect, control logic, routing, etc.).}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Q2 -- Data flow, data layout and address generation}
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\subsection{Dataflow for the three workloads}
+
+\todo{Explain how data (A, B, C) flows through your architecture for each of the three workloads. 
+Additionally, illustrate the with nested parallel/sequential for-loops.}
+
+\subsection{Data layout of A, B and C in memory}
+
+\todo{Describe how A, B and C are stored in memory (layout, banking) and how this fits the provided memories.}
+
+\subsection{Loop structure and mapping to addresses}
+
+\todo{Write pseudo-code for your loop nest, indicating which loops are parallel vs sequential 
+and how they map to array dimensions and time.}
+
+\subsection{Address generation units and rationale}
+
+\todo{For at least one important memory interface (e.g. reading A or B), 
+show how loop indices become addresses. 
+Argue why this layout and loop structure are a good match for your array and dataflow.}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Q3 -- Utilization, bandwidth and performance}
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\subsection{Latency and MAC utilization}
+
+\todo{Report the latency (cycle count) and spatial MAC utilization for each workload. 
+Briefly explain when and why PEs are idle. 
+Indicate how you measured these numbers (testbenches, scripts, counters).}
+
+\subsection{Memory bandwidth usage}
+
+\todo{Quantify memory bandwidth at steady state: 
+how many data words enter and leave the accelerator per cycle, 
+with word size and which ports/buses you count. A small table is fine.}
+
+\subsection{Critical path and possible improvements}
+
+\todo{Identify the most likely critical path in your datapath (MAC, interconnect, control, ...). 
+Explain qualitatively why it is critical.}
+
+\todo{If you needed to shorten this critical path, state which design changes you would make 
+(extra pipeline stages, topology changes, retiming, ...). 
+Briefly discuss the cost of these changes in terms of area, latency and control complexity.}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Q4 -- Roofline model of your accelerator}
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\subsection{Roofline construction}
+
+\todo{Draw the roofline of your accelerator, indicating the compute roof (max throughput) 
+and memory roof (bandwidth limit). 
+Briefly state how you obtained these numbers.}
+
+\subsection{Arithmetic intensity and operating points}
+
+\todo{Compute the arithmetic intensity and mark the operating point 
+of each workload on the roofline. 
+Indicate for each workload whether it is compute-bound or memory-bound.}
+
+\subsection{Comparison with measured latency}
+
+\todo{Compare the roofline expectations with the measured latencies from your simulations. 
+Comment on any important mismatches and possible reasons.}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Q5 -- Up-/down-scaling scenarios}
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\subsection{Scaling up to 256 PEs}
+
+\todo{Explain how you would scale the design to 256 PEs. 
+Describe how you would adapt the topology and memory system. 
+Discuss the main impact on bandwidth, utilization and implementation complexity. 
+Indicate how your roofline plot changes.}
+
+\subsection{Scaling under reduced bandwidth}
+
+\todo{Explain how you would change the design if memory bandwidth were reduced 
+to half and to one-quarter of the current bandwidth. 
+Describe how you would adapt topology and memory system, and discuss the impact 
+on throughput, utilization and implementation complexity. 
+Indicate how your roofline plot changes in these cases.}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Q6 -- Test coverage and verification quality}
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\subsection{Executed tests}
+
+\todo{List the unit tests and top-level tests you ran (including any you added) 
+and what each roughly checks.}
+
+\subsection{Coverage results}
+
+\todo{Summarize the coverage information you obtained (quantitative and/or qualitative). 
+Note which parts of the design are well covered and which are poorly covered.}
+
+\subsection{Remaining gaps and future tests}
+
+\todo{Point out expected coverage gaps and propose extra tests 
+that would improve your confidence in the design.}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Q7 -- Disclosure of Using GenAI}
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\todo{Please find the use of GenAI form in Toledo. Read through the terms and agreement and please fill in all the details about using GenAI. Include a separate PDF within the \texttt{.zip } of your submission.}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% Optional: Appendix for extra material
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\appendix
+
+\section{Additional figures or tables (optional)}
+
+\todo{Only if needed: extra figures/tables that support your answers but did not fit in the main text.}
+
+\end{document}

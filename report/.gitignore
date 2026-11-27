@@ -1,0 +1,12 @@
+# LaTeX build files
+*.aux
+*.log
+*.out
+*.toc
+*.lot
+*.lof
+*.tdo
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+main.pdf
