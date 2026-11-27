@@ -81,7 +81,8 @@ module flex_controller
   typedef struct packed {
     logic                 valid;   // read data holds PE operands
     logic                 init;    // first k: load product, do not add
-    logic                 last_k;  // GeMM: last k of a tile
+    logic                 last_k;  // GeMM: last k of a tile (only ever set together
+                                   // with valid, so last_k alone means valid && last_k)
     logic [1:0]           group;   // GeMV: group that owns the data
     logic [5:0]           xidx;    // GeMV: x pair to broadcast
     logic                 xload;   // GeMV: read data is an x line
@@ -144,7 +145,7 @@ module flex_controller
   logic gemm_can_issue;
   assign gemm_last_kp   = (kp_q == KP_q - 1);
   assign gemm_can_issue = !gemm_last_kp ||
-                          ((drain_left_q <= 3) && !(tok_q.valid && tok_q.last_k) && !capture_q);
+                          ((drain_left_q <= 3) && !tok_q.last_k && !capture_q);
 
   //---------------------------
   // Next-state logic
@@ -270,7 +271,7 @@ module flex_controller
       //-----------------------
       GemmFlush: begin
         // Done in the cycle the last row of the last tile is written
-        if ((drain_left_q == 1) && !(tok_q.valid && tok_q.last_k) && !capture_q) begin
+        if ((drain_left_q == 1) && !tok_q.last_k && !capture_q) begin
           done_o  = 1'b1;
           state_d = Idle;
         end
@@ -396,7 +397,7 @@ module flex_controller
       drain_addr_q <= drain_addr_d;
       drain_row_q  <= drain_row_d;
       // the tile whose last k is at the PEs now is final next cycle
-      capture_q    <= tok_q.valid && tok_q.last_k;
+      capture_q    <= tok_q.last_k;
       cap_base_q   <= tok_q.cbase;
       m_left_q     <= m_left_d;
       k_left_q     <= k_left_d;
