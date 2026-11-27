@@ -29,6 +29,21 @@ compiled the `work` library):
 vsim -c work.tb_flex_accelerator +random=40 +seed=7 -do "run -all; quit -f"
 ```
 
+### Coverage
+
+```bash
+./scripts/coverage.sh
+```
+
+Runs three stages (6 workloads, + 7 corner cases, + 160 random sizes),
+prints the coverage per stage for the accelerator (`i_dut`) and writes a
+browsable HTML report to `cov/html/index.html`.
+
+### Report
+
+The report source is in `report/` (`main.tex` + `figs/`). Build it with
+`cd report && make`, or upload `main.tex` and `figs/` to Overleaf.
+
 ### Expected results
 
 | Case   | M    | K    | N  | Cycles | Theoretical floor |

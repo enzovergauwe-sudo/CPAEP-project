@@ -20,6 +20,7 @@
 // Plusargs:
 //   +random=N   add N random sizes after the fixed cases
 //   +seed=S     seed for the random sizes
+//   +cases=N    run only the first N fixed cases (e.g. 6 = project workloads)
 //
 // Memory layout (lane l of a line = bank l/16, byte l%16; KP = ceil(K/2)):
 //   GeMM A : banks 0-1, line mt*KP + kp,   lane 2i+d    = A[16mt+i][2kp+d]
@@ -287,11 +288,14 @@ module tb_flex_accelerator;
   initial begin
     int unsigned nrand;
     int unsigned seed;
+    int unsigned ncases;
 
     nrand = 0;
     seed  = 1;
     if ($value$plusargs("random=%d", nrand)) ;
     if ($value$plusargs("seed=%d", seed)) ;
+    if ($value$plusargs("cases=%d", ncases))
+      while (test_cases.size() > ncases) void'(test_cases.pop_back());
     void'($urandom(seed));
     for (int r = 0; r < nrand; r++) begin
       test_case_t tc;
